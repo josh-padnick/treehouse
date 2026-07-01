@@ -182,6 +182,67 @@ func DetachWorktree(worktreePath string) error {
 	return err
 }
 
+// CurrentBranch returns the branch checked out in the worktree, or an empty
+// string when the worktree is in detached HEAD. `git symbolic-ref --quiet`
+// exits non-zero on a detached HEAD; that (and any other lookup failure) is
+// reported as no branch so status display stays best-effort.
+func CurrentBranch(worktreePath string) string {
+	out, err := runGit(worktreePath, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// CreateBranch creates a new branch at the worktree's current HEAD and switches
+// to it, mirroring `git switch -c`. It fails if the branch already exists so a
+// name collision is reported rather than silently reusing an existing branch.
+func CreateBranch(worktreePath, name string) error {
+	_, err := runGit(worktreePath, "switch", "--create", name)
+	return err
+}
+
+// SwitchBranch checks out an existing branch in the worktree, mirroring
+// `git switch <name>`. It fails if the branch does not exist, and git itself
+// refuses if the branch is already checked out in another worktree.
+func SwitchBranch(worktreePath, name string) error {
+	_, err := runGit(worktreePath, "switch", name)
+	return err
+}
+
+// ValidateNewBranch checks that name is a well-formed branch name that does not
+// already exist locally, so `get --branch` fails fast before acquiring a
+// worktree. A no-op when name is empty.
+func ValidateNewBranch(repoRoot, name string) error {
+	if name == "" {
+		return nil
+	}
+	if _, err := runGit(repoRoot, "check-ref-format", "--branch", name); err != nil {
+		return fmt.Errorf("invalid branch name %q: %w", name, err)
+	}
+	if refExists(repoRoot, "refs/heads/"+name) {
+		return fmt.Errorf("branch %q already exists", name)
+	}
+	return nil
+}
+
+// ValidateExistingBranch checks that name resolves to an existing local or
+// origin remote-tracking branch, so `get --switch` fails fast on a typo before
+// acquiring a worktree. A remote-only branch is allowed because `git switch`
+// creates the local tracking branch on checkout. A no-op when name is empty.
+func ValidateExistingBranch(repoRoot, name string) error {
+	if name == "" {
+		return nil
+	}
+	if _, err := runGit(repoRoot, "check-ref-format", "--branch", name); err != nil {
+		return fmt.Errorf("invalid branch name %q: %w", name, err)
+	}
+	if refExists(repoRoot, "refs/heads/"+name) || refExists(repoRoot, remoteTrackingRef("origin", name)) {
+		return nil
+	}
+	return fmt.Errorf("branch %q does not exist", name)
+}
+
 // DefaultBranchMergeRef returns the fully qualified ref used for merge safety checks.
 // Repositories with origin use the current remote default tracking ref and fail
 // closed if that local tracking ref does not match remote HEAD; local-only

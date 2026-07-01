@@ -146,7 +146,7 @@ The default treehouse root is `~/.treehouse/`.
 | `treehouse`                | Get a worktree and open a subshell (alias for `get`) |
 | `treehouse get`            | Acquire a worktree from the pool                     |
 | `treehouse get --lease`    | Durably lease a worktree without a subshell; print its path |
-| `treehouse status`         | Show pool status (highlights leased and current worktrees) |
+| `treehouse status`         | Show pool status (highlights leased and current worktrees, and the branch of any worktree not on a detached HEAD) |
 | `treehouse return [path]`  | Release any lease, terminate lingering worktree processes, and return it to the pool |
 | `treehouse prune`          | Dry-run removal of stale idle worktrees in the current repo pool |
 | `treehouse prune --all`    | Dry-run removal of stale idle worktrees across every managed pool |
@@ -159,6 +159,8 @@ The default treehouse root is `~/.treehouse/`.
 
 | Command   | Flag      | Description                       |
 | --------- | --------- | --------------------------------- |
+| `get`     | `--branch`, `-b` | Create a new branch at the worktree HEAD and switch to it before handoff (fails if it already exists) |
+| `get`     | `--switch` | Switch to an existing branch before handoff (fails if it does not exist) |
 | `get`     | `--lease` | Durably lease the worktree without opening a subshell; print only its path to stdout |
 | `get`     | `--lease-holder` | Optional label recorded as the lease holder (defaults to `$TREEHOUSE_LEASE_HOLDER`) |
 | `return`  | `--force` | Clean, reset, and return without prompting |
@@ -172,6 +174,28 @@ The default treehouse root is `~/.treehouse/`.
 | `destroy` | `--include-unlanded` | Also remove dirty, unmerged, or unverified worktrees (irreversible data loss) |
 | `destroy` | `--include-in-use` | Also remove worktrees with a running process or owner reservation (processes are terminated cleanly first) |
 | `destroy` | `--include-leased` | Also remove a leased worktree; only when the exact path is named, never via `--all` |
+
+### Getting a worktree on a branch
+
+By default a worktree is handed to you in detached HEAD.
+That is the right neutral default for a recycled pool, but for real work you almost always want a branch, and an automated driver (an agent or a script) can start committing on the detached HEAD and lose the work.
+
+Pass `--branch`/`-b` to create a new branch at the worktree HEAD and switch to it before handoff:
+
+```sh
+treehouse get -b my-feature          # interactive subshell, already on my-feature
+path=$(treehouse get --lease -b my-feature)   # leased worktree on my-feature
+```
+
+Pass `--switch` to check out an existing branch instead:
+
+```sh
+treehouse get --switch main
+```
+
+Both flags are optional and mutually exclusive; without either, the worktree stays detached exactly as before.
+The branch name is validated before a worktree is acquired, so an invalid name, an already-existing branch (for `-b`), or a missing branch (for `--switch`) fails fast without churning the pool.
+The branch is created in the worktree and is not deleted when the worktree returns to the pool, so committing on it keeps your work; a worktree left dirty on exit also stays on its branch rather than being detached.
 
 ### Leasing a worktree (no subshell)
 

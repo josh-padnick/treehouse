@@ -29,6 +29,9 @@ type WorktreeStatus struct {
 	Processes []process.ProcessInfo
 	// LeaseHolder is the recorded holder for a leased worktree, if any.
 	LeaseHolder string
+	// Branch is the branch checked out in the worktree, or empty when the
+	// worktree is in detached HEAD.
+	Branch string
 }
 
 // acquireOptions controls how Acquire reserves the worktree it hands out.
@@ -253,6 +256,7 @@ func List(poolDir string) ([]WorktreeStatus, error) {
 				Name:   wt.Name,
 				Path:   wt.Path,
 				Status: StatusAvailable,
+				Branch: git.CurrentBranch(wt.Path),
 			}
 
 			procs, _ := process.FindProcessesInWorktree(wt.Path)
